@@ -1,6 +1,7 @@
 import { canUseWarehouse } from '@/lib/fuel-entries/server-access'
 import { parseReceiptRecord } from '@/lib/fuel-entries/receipt-record'
 import { canWriteReceipt, fuelEntryAccessFilter } from '@/lib/fuel-entries/access'
+import { additiveQuantityError } from '@/lib/fuel-entries/additive-check'
 import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/api/withAuth"
@@ -209,6 +210,22 @@ export const PATCH = withAuth(async (req: NextRequest, context, session) => {
     if (!(updateData.isHigherQuality ?? existingEntry.isHigherQuality)) {
       updateData.improvedCharacteristics = []
       updateData.additiveDetails = []
+    }
+
+    // Emir 2026-12-01: količina dodanog aditiva u litrima - obavezna i realna prema količini goriva
+    if (productName || quantity || isHigherQuality !== null || improvedCharacteristicsData !== null || additiveDetailsStr) {
+      const details = (updateData.additiveDetails ?? existingEntry.additiveDetails ?? []) as { name: string; quantity?: unknown }[]
+      const names = ((updateData.improvedCharacteristics ?? existingEntry.improvedCharacteristics ?? []) as string[]).filter(Boolean)
+      const additiveError = additiveQuantityError({
+        isHigherQuality: Boolean(updateData.isHigherQuality ?? existingEntry.isHigherQuality),
+        productName: updateData.productName ?? existingEntry.productName,
+        fuelLiters: Number(updateData.quantity ?? existingEntry.quantity),
+        details: names.map(name => ({
+          name,
+          quantity: Array.isArray(details) ? details.find(d => d?.name === name)?.quantity : undefined,
+        })),
+      })
+      if (additiveError) return errorResponse(additiveError, 400)
     }
 
     // Handle certificate (upload new OR use existing)

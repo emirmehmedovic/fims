@@ -3,6 +3,7 @@ import { CREATE_UNCONFIRMED, createFieldLabels, validateCreateFields } from '@/l
 import { canUseWarehouse } from '@/lib/fuel-entries/server-access'
 import { parseReceiptRecord } from '@/lib/fuel-entries/receipt-record'
 import { canWriteReceipt } from '@/lib/fuel-entries/access'
+import { additiveQuantityError } from '@/lib/fuel-entries/additive-check'
 import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/api/withAuth"
@@ -226,6 +227,17 @@ export const POST = withAuth(async (req: NextRequest, context, session) => {
         return fail('Podaci o aditiviranju nisu ispravni. Provjerite unesene aditive, količine i datume.')
       }
     }
+    // Emir 2026-12-01: količina dodanog aditiva u litrima - obavezna i realna prema količini goriva
+    const additiveError = additiveQuantityError({
+      isHigherQuality,
+      productName,
+      fuelLiters: Number(quantity),
+      details: improvedCharacteristics.filter(Boolean).map(name => ({
+        name,
+        quantity: additiveDetails?.find(d => d.name === name)?.quantity,
+      })),
+    })
+    if (additiveError) return fail(additiveError)
     const countryOfOrigin = formData.get('countryOfOrigin') as string | null
     const laboratoryName = formData.get('laboratoryName') as string | null
     const labAccreditationNumber = formData.get('labAccreditationNumber') as string | null

@@ -1,6 +1,7 @@
 'use client'
 
 import { sondeReading, letvaReading } from '@/lib/fuel-entries/measurements'
+import { additiveQuantityError, expectedAdditiveLiters } from '@/lib/fuel-entries/additive-check'
 import { receiptQuantities } from '@/lib/fuel-entries/receipt-calculations'
 
 import { useState, useEffect, useCallback } from 'react'
@@ -510,6 +511,18 @@ export default function EditFuelEntryModal({ entry, onClose, onSuccess }: Props)
       return
     }
 
+    // Emir 2026-12-01: količina dodanog aditiva u litrima - obavezna i realna prema količini goriva
+    const additiveError = additiveQuantityError({
+      isHigherQuality,
+      productName,
+      fuelLiters: Number(String(quantity).replace(',', '.')),
+      details: improvedCharacteristics.map(name => ({ name, quantity: additiveDetails[name]?.quantity })),
+    })
+    if (additiveError) {
+      alert(additiveError)
+      return
+    }
+
     setLoading(true)
 
     try {
@@ -797,20 +810,25 @@ export default function EditFuelEntryModal({ entry, onClose, onSuccess }: Props)
                               </div>
                               <div>
                                 <label className="block text-xs font-medium text-dark-500 uppercase tracking-wide mb-2">
-                                  Količina (mg/kg)
+                                  Količina dodanog aditiva (l)
                                 </label>
                                 <input
                                   type="text"
                                   inputMode="decimal"
-                                  placeholder="npr. 250.50"
+                                  placeholder="npr. 1,28"
                                   value={additiveDetails[charName]?.quantity || ''}
                                   onChange={(e) => {
-                                    // Allow only numbers and decimal point
-                                    const value = e.target.value.replace(/[^0-9.]/g, '')
+                                    // litri aditiva: brojevi, zarez se pretvara u tačku (ranije se zarez brisao: 1,28 → 128)
+                                    const value = e.target.value.replace(',', '.').replace(/[^0-9.]/g, '')
                                     handleAdditiveDetailChange(charName, 'quantity', value)
                                   }}
                                   className="input w-full text-sm"
                                 />
+                                {expectedAdditiveLiters(productName, Number(String(quantity).replace(',', '.'))) !== null ? (
+                                  <p className="mt-1 text-xs text-dark-500">
+                                    Očekivano oko {expectedAdditiveLiters(productName, Number(String(quantity).replace(',', '.')))?.toLocaleString('bs-BA')} l za {Number(String(quantity).replace(',', '.')).toLocaleString('bs-BA')} l goriva
+                                  </p>
+                                ) : null}
                               </div>
                             </div>
                           </div>

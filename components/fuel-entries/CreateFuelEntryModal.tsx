@@ -1,5 +1,6 @@
 'use client'
 import { CREATE_UNCONFIRMED, createResponseError, validateCreateFields } from '@/lib/fuel-entries/create-errors'
+import { additiveQuantityError, expectedAdditiveLiters } from '@/lib/fuel-entries/additive-check'
 
 import { receiptQuantities } from '@/lib/fuel-entries/receipt-calculations'
 
@@ -700,6 +701,18 @@ export default function CreateFuelEntryModal({ warehouses, stations, onClose, on
       }
     }
 
+    // Emir 2026-12-01: količina dodanog aditiva u litrima - obavezna i realna prema količini goriva
+    const additiveError = additiveQuantityError({
+      isHigherQuality,
+      productName,
+      fuelLiters: Number(String(quantity).replace(',', '.')),
+      details: improvedCharacteristics.map(name => ({ name, quantity: additiveDetails[name]?.quantity })),
+    })
+    if (additiveError && missingFields.length === 0) {
+      toast.error(additiveError, { duration: 6000 })
+      return
+    }
+
     if (missingFields.length > 0) {
       toast.error(`Molimo popunite obavezna polja:\n• ${missingFields.join('\n• ')}`, {
         duration: 5000,
@@ -1152,16 +1165,16 @@ export default function CreateFuelEntryModal({ warehouses, stations, onClose, on
                               </div>
                               <div>
                                 <label className="block text-xs font-medium text-dark-500 uppercase tracking-wide mb-2">
-                                  Količina (mg/kg)
+                                  Količina dodanog aditiva (l)
                                 </label>
                                 <input
                                   type="text"
                                   inputMode="decimal"
-                                  placeholder="npr. 250.50"
+                                  placeholder="npr. 1,28"
                                   value={additiveDetails[charName]?.quantity || ''}
                                   onChange={(e) => {
-                                    // Allow only numbers and decimal point
-                                    const value = e.target.value.replace(/[^0-9.]/g, '')
+                                    // litri aditiva: brojevi, zarez se pretvara u tačku (ranije se zarez brisao: 1,28 → 128)
+                                    const value = e.target.value.replace(',', '.').replace(/[^0-9.]/g, '')
                                     setAdditiveDetails(prev => ({
                                       ...prev,
                                       [charName]: { ...prev[charName], quantity: value }
@@ -1169,6 +1182,11 @@ export default function CreateFuelEntryModal({ warehouses, stations, onClose, on
                                   }}
                                   className="input w-full text-sm"
                                 />
+                                {expectedAdditiveLiters(productName, Number(String(quantity).replace(',', '.'))) !== null ? (
+                                  <p className="mt-1 text-xs text-dark-500">
+                                    Očekivano oko {expectedAdditiveLiters(productName, Number(String(quantity).replace(',', '.')))?.toLocaleString('bs-BA')} l za {Number(String(quantity).replace(',', '.')).toLocaleString('bs-BA')} l goriva
+                                  </p>
+                                ) : null}
                               </div>
                             </div>
                           </div>
